@@ -1,0 +1,7 @@
+path: /Users/asheebbansaal/Documents/Operis-Real-time-wearable-syringe-det-classification-/datsets/merged_syringe_all
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 1
+names: ['syringe']
