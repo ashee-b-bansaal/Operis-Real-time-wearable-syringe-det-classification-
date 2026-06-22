@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 1
+names: ['syringe']
+
+roboflow:
+  workspace: syringe-swf5p
+  project: syringe_seg_v1
+  version: 1
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/syringe-swf5p/syringe_seg_v1/dataset/1
