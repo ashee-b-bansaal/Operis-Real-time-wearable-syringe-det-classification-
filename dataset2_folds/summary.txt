@@ -1,0 +1,28 @@
+Class totals (train + val_no_overlap):
+cisatracurium: 360
+dexamethasone: 397
+ephedrine: 404
+epinephrine: 343
+etomidate: 430
+fentanyl: 482
+glycopyrrolate: 485
+hydromorphone: 587
+ketamine: 294
+ketorolac: 352
+lidocaine: 479
+midazolam: 453
+neostigmine: 405
+ondansetron: 370
+phenylephrine: 535
+propofol: 708
+rocuronium: 465
+succinylcholine: 284
+sugammadex: 484
+vecuronium: 429
+
+Fold totals:
+fold_1: 1754
+fold_2: 1754
+fold_3: 1750
+fold_4: 1747
+fold_5: 1741

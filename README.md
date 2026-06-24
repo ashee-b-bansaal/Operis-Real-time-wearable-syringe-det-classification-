@@ -19,3 +19,45 @@ python3.12 -m venv .venv
 The final checkpoint is printed as:
 
 - `artifacts/yolo11s_seg/weights/best.pt`
+
+## Realtime USB-C Camera Pipeline
+
+Use your trained checkpoint (for example `best.pt`) on a live USB camera feed:
+
+```bash
+.venv/bin/python realtime_usb_pipeline.py \
+  --model best.pt \
+  --source 0 \
+  --imgsz 640 \
+  --conf 0.25 \
+  --device mps
+```
+
+Useful options:
+
+- `--source 1` if your USB camera is not index `0`
+- `--record --record-path artifacts/realtime_output.mp4` to save annotated video
+- Press `q` to quit, `s` to save a snapshot frame
+
+## Dataset2 5-Fold Classification
+
+Restructure `dataset2` into fold pools (no train/val split inside each fold):
+
+```bash
+python3 prepare_dataset2_fold_pools.py \
+  --dataset-root dataset2 \
+  --output-dir dataset2_folds \
+  --folds 5 \
+  --seed 42
+```
+
+Train 5 runs of cross-validation (each run trains on 4 folds, validates on 1 fold):
+
+```bash
+python3 train_dataset2_5fold_cv.py \
+  --fold-root dataset2_folds \
+  --epochs 40 \
+  --batch-size 64 \
+  --imgsz 224 \
+  --output-dir artifacts/classifier_5fold
+```

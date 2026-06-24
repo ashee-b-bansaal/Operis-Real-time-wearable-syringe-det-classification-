@@ -1,0 +1,3 @@
+ultralytics>=8.0,<9
+# Optional: only needed if you want to download from Roboflow in scripts.
+roboflow>=1.0,<2
