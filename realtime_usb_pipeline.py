@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
-"""Run realtime segmentation/detection from a USB camera using YOLO .pt weights."""
+"""Realtime pipeline for either YOLO .pt (Ultralytics) or Hailo .hef."""
 
 from __future__ import annotations
 
 import argparse
+import shlex
+import subprocess
 import time
 from pathlib import Path
 
 import cv2
-from ultralytics import YOLO
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Realtime USB camera inference with a YOLO .pt model."
+        description="Realtime USB camera inference with YOLO .pt or Hailo .hef."
+    )
+    parser.add_argument(
+        "--backend",
+        choices=["pt", "hef"],
+        default="pt",
+        help="Inference backend: pt (Ultralytics) or hef (Hailo GStreamer).",
     )
     parser.add_argument(
         "--model",
         default="best.pt",
-        help="Path to YOLO model weights (.pt).",
+        help="Path to model (.pt for --backend pt, .hef for --backend hef).",
     )
     parser.add_argument(
         "--source",
@@ -46,7 +53,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--device",
         default="mps",
-        help="Inference device: mps, cpu, 0, etc.",
+        help="Inference device for --backend pt: mps, cpu, 0, etc.",
     )
     parser.add_argument(
         "--width",
@@ -70,6 +77,32 @@ def parse_args() -> argparse.Namespace:
         default="artifacts/realtime_output.mp4",
         help="Output path when --record is enabled.",
     )
+    parser.add_argument(
+        "--hef-postprocess-so",
+        default="",
+        help="Required for --backend hef: path to Hailo postprocess .so.",
+    )
+    parser.add_argument(
+        "--hef-postprocess-fn",
+        default="filter",
+        help="Required for --backend hef: function name inside postprocess .so.",
+    )
+    parser.add_argument(
+        "--stream-host",
+        default="",
+        help="Optional for --backend hef: UDP stream destination host (laptop IP).",
+    )
+    parser.add_argument(
+        "--stream-port",
+        type=int,
+        default=5000,
+        help="UDP stream port when --stream-host is set.",
+    )
+    parser.add_argument(
+        "--print-gst-only",
+        action="store_true",
+        help="Print the gst-launch command and exit (hef backend).",
+    )
     return parser.parse_args()
 
 
@@ -79,8 +112,9 @@ def resolve_source(source: str):
     return source
 
 
-def main() -> None:
-    args = parse_args()
+def run_pt_backend(args: argparse.Namespace) -> None:
+    from ultralytics import YOLO
+
     model_path = Path(args.model).resolve()
     if not model_path.exists():
         raise FileNotFoundError(f"Model not found: {model_path}")
@@ -164,6 +198,60 @@ def main() -> None:
     if writer is not None:
         writer.release()
     cv2.destroyAllWindows()
+
+
+def build_hef_gst_pipeline(args: argparse.Namespace) -> str:
+    model_path = Path(args.model).resolve()
+    if not model_path.exists():
+        raise FileNotFoundError(f"HEF model not found: {model_path}")
+    if not args.hef_postprocess_so:
+        raise ValueError("--hef-postprocess-so is required for --backend hef.")
+    post_so = Path(args.hef_postprocess_so).resolve()
+    if not post_so.exists():
+        raise FileNotFoundError(f"Postprocess .so not found: {post_so}")
+    if not str(args.source).isdigit():
+        raise ValueError(
+            "For --backend hef, --source must be a camera index (e.g. 0 or 1)."
+        )
+
+    device_path = f"/dev/video{int(args.source)}"
+    sink_tail = "autovideosink sync=false"
+    if args.stream_host:
+        sink_tail = (
+            "x264enc tune=zerolatency speed-preset=ultrafast bitrate=2500 key-int-max=30 ! "
+            f"rtph264pay config-interval=1 pt=96 ! udpsink host={args.stream_host} "
+            f"port={args.stream_port} sync=false"
+        )
+
+    return (
+        f"gst-launch-1.0 -e "
+        f"v4l2src device={device_path} ! "
+        f"video/x-raw,width={args.width},height={args.height},framerate=30/1 ! "
+        f"videoconvert ! videoscale ! video/x-raw,format=RGB,width={args.imgsz},height={args.imgsz} ! "
+        f"hailonet hef-path={shlex.quote(str(model_path))} batch-size=1 force-writable=true ! "
+        f"hailofilter so-path={shlex.quote(str(post_so))} function-name={shlex.quote(args.hef_postprocess_fn)} ! "
+        f"hailooverlay ! videoconvert ! {sink_tail}"
+    )
+
+
+def run_hef_backend(args: argparse.Namespace) -> None:
+    cmd = build_hef_gst_pipeline(args)
+    print("\nHailo .hef realtime command:\n")
+    print(cmd)
+    print()
+    if args.print_gst_only:
+        return
+
+    print("Starting Hailo pipeline. Press Ctrl+C to stop.")
+    subprocess.run(cmd, shell=True, check=True)
+
+
+def main() -> None:
+    args = parse_args()
+    if args.backend == "pt":
+        run_pt_backend(args)
+        return
+    run_hef_backend(args)
 
 
 if __name__ == "__main__":

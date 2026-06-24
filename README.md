@@ -39,6 +39,43 @@ Useful options:
 - `--record --record-path artifacts/realtime_output.mp4` to save annotated video
 - Press `q` to quit, `s` to save a snapshot frame
 
+### Run with Hailo `.hef`
+
+On Raspberry Pi with Hailo runtime/plugins installed:
+
+```bash
+python3 realtime_usb_pipeline.py \
+  --backend hef \
+  --model /path/to/model.hef \
+  --source 0 \
+  --imgsz 640 \
+  --width 1280 --height 720 \
+  --hef-postprocess-so /path/to/libpostprocess.so \
+  --hef-postprocess-fn filter
+```
+
+Stream to laptop instead of local display:
+
+```bash
+python3 realtime_usb_pipeline.py \
+  --backend hef \
+  --model /path/to/model.hef \
+  --source 0 \
+  --imgsz 640 \
+  --hef-postprocess-so /path/to/libpostprocess.so \
+  --hef-postprocess-fn filter \
+  --stream-host <LAPTOP_IP> \
+  --stream-port 5000
+```
+
+On laptop (receive stream):
+
+```bash
+gst-launch-1.0 -v \
+udpsrc port=5000 caps="application/x-rtp,media=video,encoding-name=H264,payload=96,clock-rate=90000" ! \
+rtph264depay ! avdec_h264 ! videoconvert ! autovideosink sync=false
+```
+
 ## Dataset2 5-Fold Classification
 
 Restructure `dataset2` into fold pools (no train/val split inside each fold):
